@@ -34,6 +34,7 @@ Uninstall from *Settings → Apps → Installed apps → PDFez*.
 | **Edit text in place** | Click text on the page and type. Enter saves, Esc cancels, empty text deletes. The old text is really removed from the file, not covered by a white box. |
 | **Keeps the original font** | Replacement text is written with the PDF's own embedded font for every letter it contains. Otherwise the same font installed on your PC is used, then the closest standard font (and you are told). |
 | **Font type picker** | Pick any installed font for the selected text or for new text. |
+| **Move & resize text** | Drag the dashed box to move text, drag a corner to scale it to fit a space. Re-edit any time. |
 | **Add text anywhere** | Click on the page and type. Choose font, size, colour, bold, italic. |
 | **Find & Replace** | Whole document or current page, with optional match case. |
 | **Pages** | Rotate, delete, duplicate, move, add blank pages, custom order. |
@@ -57,37 +58,45 @@ the text and press Enter to delete it. Use **Undo** on the left if you change yo
 
 ![Click text to edit](docs/images/02-click-text.png)
 
-### 3. Add new text
+### 3. Move, resize and re-edit
+Click any text (including text you already edited) and a dashed box with corner handles appears.
+* **Move:** drag the text, or drag the dashed border.
+* **Resize / fit into a space:** drag a corner. The text scales with the box, so you can fit it into any gap.
+* **Edit again:** click it again whenever you like. Edit, move and resize as many times as you want; Undo reverses each step.
+
+![Move and resize](docs/images/09-move-resize.png)
+
+### 4. Add new text
 Choose **Add text**, set font, size, colour, bold or italic, click where it should go on the page, type, press Enter.
 
 ![Add text](docs/images/03-add-text.png)
 
-### 4. Change the font
+### 5. Change the font
 Leave **Font type** on *Keep original font* to match the existing text. To use another font, click the text and pick
 one from **Font type**; it is applied to that text straight away.
 
-### 5. Find & Replace
+### 6. Find & Replace
 Type the text to find and its replacement, choose the whole document or only this page, click **Replace all**.
 
 ![Find and Replace](docs/images/04-find-replace.png)
 
-### 6. Manage pages
+### 7. Manage pages
 Tick pages, then rotate, delete, duplicate or move them. **Add blank page** inserts an empty page. **Custom order**
 (for example `2,1,1`) rebuilds the file in that order.
 
 ![Pages](docs/images/05-pages.png)
 
-### 7. Merge and split
+### 8. Merge and split
 Add several PDFs to merge them into one, or enter ranges such as `1-3, 5, 7-` to split one PDF into several files.
 
 ![Merge and Split](docs/images/06-merge-split.png)
 
-### 8. Convert
+### 9. Convert
 PDF to images, images to PDF, Word to PDF, PDF to Word.
 
 ![Convert](docs/images/07-convert.png)
 
-### 9. Save
+### 10. Save
 Click the red **Download edited PDF** button on the left. The file goes to your Downloads folder.
 
 More detail and troubleshooting: **[docs/USER_GUIDE.md](docs/USER_GUIDE.md)**.

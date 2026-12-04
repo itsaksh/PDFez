@@ -52,7 +52,7 @@ def get_spans(page: pymupdf.Page) -> list[Span]:
                 if not s["text"].strip():
                     continue
                 spans.append(Span(
-                    page=page.number, text=s["text"], bbox=tuple(s["bbox"]),
+                    page=page.number, text=s["text"].replace("\u00a0", " "), bbox=tuple(s["bbox"]),
                     origin=tuple(s["origin"]), font=s["font"], size=s["size"],
                     color=tuple(pymupdf.sRGB_to_pdf(s["color"])), flags=s["flags"],
                     line_bbox=tuple(line["bbox"]), line_index=line_counter, block=b_no,
@@ -333,23 +333,25 @@ def _write_original(page, plan, text, origin, size, color) -> None:
     doc.xref_set_key(page.xref, "Contents", "[" + " ".join(f"{x} 0 R" for x in refs) + "]")
 
 
-def _prepare_writer(doc, page, span: Span, text: str, size, color, bold, italic, family):
+def _prepare_writer(doc, page, span: Span, text: str, size, color, bold, italic, family,
+                    origin=None):
     """Decide the font BEFORE redaction; returns (how, write_function)."""
     size = size or span.size
     color = color or span.color
+    origin = origin or span.origin
     if bold is None and italic is None and not family:
         plan = _original_font_plan(doc, page, span.font, text)
         if plan:
-            return "original", lambda: _write_original(page, plan, text, span.origin, size, color)
+            return "original", lambda: _write_original(page, plan, text, origin, size, color)
     fontname, buf, how = choose_font(doc, page, family or span.font, span.flags, text,
                                      bold, italic, force=bool(family))
-    return how, lambda: _write(page, doc, text, span.origin, size, color, fontname, buf)
+    return how, lambda: _write(page, doc, text, origin, size, color, fontname, buf)
 
 
 def replace_text(doc: pymupdf.Document, page_no: int, targets: list[Span], new_text: str,
                  size: float | None = None, color: tuple | None = None,
                  bold: bool | None = None, italic: bool | None = None,
-                 family: str | None = None) -> str:
+                 family: str | None = None, origin: tuple | None = None) -> str:
     """Replace the targets (spans on one line) with new_text, styled like targets[0].
 
     Returns how the font was matched, best first: "original" (the PDF's own font object),
@@ -360,11 +362,27 @@ def replace_text(doc: pymupdf.Document, page_no: int, targets: list[Span], new_t
         raise PDFError("Nothing selected.")
     page = doc[page_no]
     how, write = _prepare_writer(doc, page, targets[0], new_text, size, color, bold, italic,
-                                 family) if new_text else ("original", None)
+                                 family, origin) if new_text else ("original", None)
     _redact(page, [_inner(s.bbox) for s in targets])
     if write:
         write()
     return how
+
+
+def transform_text(doc: pymupdf.Document, page_no: int, targets: list[Span], new_text: str,
+                   new_x0: float, new_y0: float, scale: float = 1.0,
+                   family: str | None = None) -> str:
+    """Move the text so its box's top-left corner is at (new_x0, new_y0) (PDF points) and scale
+    its font size by `scale`. The text is rewritten in its original font, so nothing is covered."""
+    if not targets:
+        raise PDFError("Nothing selected.")
+    scale = max(0.1, min(float(scale), 20.0))
+    x0 = min(s.bbox[0] for s in targets)
+    y0 = min(s.bbox[1] for s in targets)
+    first = targets[0]
+    origin = (new_x0 + (first.origin[0] - x0) * scale, new_y0 + (first.origin[1] - y0) * scale)
+    return replace_text(doc, page_no, targets, new_text, size=max(1.0, first.size * scale),
+                        family=family, origin=origin)
 
 
 def find_replace(doc: pymupdf.Document, find: str, replace: str,

@@ -293,3 +293,50 @@ def test_empty_and_whitespace_edits_do_not_crash():
     span2 = text_edit.get_spans(doc2[0])[0]
     text_edit.replace_text(doc2, 0, [span2], "   spaced   ")
     assert "spaced" in text(doc2)
+
+
+def test_move_text_removes_old_and_places_new():
+    doc = open_pdf(sample())
+    span = text_edit.get_spans(doc[0])[0]
+    x0, y0 = span.bbox[0], span.bbox[1]
+    text_edit.transform_text(doc, 0, [span], span.text, x0 + 100, y0 + 200, 1.0)
+    spans = text_edit.get_spans(doc[0])
+    moved = [s for s in spans if s.text.startswith("Hello")]
+    assert len(moved) == 1                       # old copy is gone, not covered
+    assert abs(moved[0].bbox[0] - (x0 + 100)) < 1.5
+    assert abs(moved[0].bbox[1] - (y0 + 200)) < 1.5
+    assert abs(moved[0].size - span.size) < 0.1
+    assert "Second line here" in text(doc)
+
+
+def test_resize_text_scales_font_and_keeps_corner():
+    doc = open_pdf(sample())
+    span = text_edit.get_spans(doc[0])[0]
+    x0, y0 = span.bbox[0], span.bbox[1]
+    text_edit.transform_text(doc, 0, [span], span.text, x0, y0, 1.5)
+    new = [s for s in text_edit.get_spans(doc[0]) if s.text.startswith("Hello")][0]
+    assert abs(new.size - span.size * 1.5) < 0.2
+    assert abs(new.bbox[0] - x0) < 1.5 and abs(new.bbox[1] - y0) < 2.5
+    assert (new.bbox[2] - new.bbox[0]) > (span.bbox[2] - span.bbox[0]) * 1.4
+
+
+def test_move_keeps_original_embedded_font():
+    doc = open_pdf(sample(fontfile=ARIAL))
+    span = text_edit.get_spans(doc[0])[0]
+    how = text_edit.transform_text(doc, 0, [span], span.text, 150, 300, 0.8)
+    assert how in ("original", "embedded")
+    assert "Hello World" in text(doc).replace(" ", " ")
+
+
+def test_edited_text_can_be_edited_moved_resized_again():
+    doc = open_pdf(sample(fontfile=ARIAL))
+    get = lambda: [s for s in text_edit.get_spans(doc[0]) if s.text != "Second line here"]
+    text_edit.replace_text(doc, 0, get(), "First edit")
+    text_edit.transform_text(doc, 0, get(), "First edit", 200, 200, 1.5)
+    text_edit.replace_text(doc, 0, get(), "Second edit")
+    text_edit.transform_text(doc, 0, get(), "Second edit", 100, 300, 0.7)
+    out = open_pdf(save.to_bytes(doc))
+    t = out[0].get_text().replace(" ", " ")
+    assert "Second edit" in t and "First edit" not in t and "Hello" not in t
+    s = [x for x in text_edit.get_spans(out[0]) if x.text.startswith("Second edit")][0]
+    assert abs(s.bbox[0] - 100) < 2 and abs(s.size - 16 * 1.5 * 0.7) < 0.3

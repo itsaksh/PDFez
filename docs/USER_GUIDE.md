@@ -73,6 +73,14 @@ The old text is truly removed from the file, not hidden behind a white box.
 
 Tip: **Undo / Redo** on the left reverse any change.
 
+### Move, resize and fit text
+After you click text, a dashed box with corner handles appears.
+* **Move:** drag the text itself, or drag the dashed border.
+* **Resize / fit into a space:** drag a corner handle. The text grows or shrinks with the box, so you can fit it into any gap.
+* **Edit again:** click it any time. You can edit, move and resize the same text as often as you like; **Undo** steps back.
+
+![Move and resize](images/09-move-resize.png)
+
 ## 5. Add new text
 1. Choose **Add text** above the page.
 2. Pick the font, size, colour, bold and italic in the toolbar.

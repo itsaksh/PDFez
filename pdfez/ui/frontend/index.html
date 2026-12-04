@@ -14,6 +14,16 @@
   .new {position:absolute; background:#fff; box-shadow:0 0 0 2px #D7373F; z-index:5; white-space:pre;
         min-width:40px; outline:none; padding:0; margin:0;}
   #hint {font-size:12px; color:#666; margin:4px 2px; height:16px;}
+  #box {position:absolute; pointer-events:none; z-index:8; box-sizing:border-box;
+        border:1.5px dashed #D7373F;}
+  #box .edge {position:absolute; pointer-events:auto; cursor:move; background:transparent;}
+  #box .edge.n {left:0; right:0; top:-7px; height:12px;} #box .edge.s {left:0; right:0; bottom:-7px; height:12px;}
+  #box .edge.w {top:0; bottom:0; left:-7px; width:12px;} #box .edge.e {top:0; bottom:0; right:-7px; width:12px;}
+  #box .hnd {position:absolute; width:11px; height:11px; background:#fff; border:2px solid #D7373F;
+             border-radius:2px; pointer-events:auto; box-sizing:border-box;}
+  #box .hnd.nw {left:-7px; top:-7px; cursor:nwse-resize;} #box .hnd.se {right:-7px; bottom:-7px; cursor:nwse-resize;}
+  #box .hnd.ne {right:-7px; top:-7px; cursor:nesw-resize;} #box .hnd.sw {left:-7px; bottom:-7px; cursor:nesw-resize;}
+  .t.ghost {background:rgba(255,255,255,.8) !important;}
 </style>
 </head>
 <body>
@@ -22,7 +32,7 @@
 <script>
 const send = (type, data) => window.parent.postMessage(
     Object.assign({isStreamlitMessage: true, type: "streamlit:" + type}, data), "*");
-let A = null, busy = false;
+let A = null, busy = false, cur = null, drag = null, suppressClick = false;
 
 function emit(payload) {
   payload.id = Date.now() + "-" + Math.random().toString(36).slice(2);
@@ -38,14 +48,15 @@ function render(args) {
   A = args;
   const page = document.getElementById("page");
   const bg = document.getElementById("bg");
-  page.querySelectorAll(".t,.new").forEach(e => e.remove());
+  page.querySelectorAll(".t,.new,#box").forEach(e => e.remove());
+  cur = null; drag = null;
   bg.onload = frame;
   bg.src = args.image;
   bg.width = args.width; bg.height = args.height;
   document.getElementById("hint").textContent = !args.editable
       ? "Rotate this page back to upright to edit its text."
       : args.mode === "edit"
-        ? "Click any text and type to change it · Enter = save · Esc = cancel · empty text = delete"
+        ? "Click text to edit · drag its dashed border to move · drag a corner to resize · Enter = save · Esc = cancel"
         : "Click anywhere on the page and type · Enter = place text · Esc = cancel";
   if (args.editable && args.mode === "edit") {
     args.groups.forEach(g => {
@@ -58,7 +69,8 @@ function render(args) {
       d.style.fontWeight = g.bold ? "700" : "400"; d.style.fontStyle = g.italic ? "italic" : "normal";
       d.textContent = g.text;
       d.dataset.orig = g.text;
-      d.addEventListener("click", () => startEdit(d, g));
+      d.addEventListener("click", () => { if (suppressClick) { suppressClick = false; return; } startEdit(d, g); });
+      d.addEventListener("mousedown", ev => beginPendingDrag(ev, d, g));
       page.appendChild(d);
     });
   }
@@ -81,8 +93,11 @@ function startEdit(d, g) {
   d.focus();
   const sel = window.getSelection(); sel.selectAllChildren(d); sel.collapseToEnd();
   let done = false;
+  cur = {d: d, g: g, silence: () => { done = true; busy = false; d.onblur = null; d.onkeydown = null;
+                                      d.contentEditable = "false"; d.classList.remove("editing"); }};
+  makeBox(d);
   const finish = commit => {
-    if (done) return; done = true; busy = false;
+    if (done) return; done = true; busy = false; removeBox(); cur = null;
     const text = d.innerText.replace(/\n/g, "");
     d.contentEditable = "false"; d.classList.remove("editing");
     if (commit && (text !== d.dataset.orig || A.forceCommit)) {
@@ -96,6 +111,80 @@ function startEdit(d, g) {
   };
   d.onblur = () => finish(true);
 }
+
+
+// ---- move / resize box -----------------------------------------------------------------
+function removeBox() { const b = document.getElementById("box"); if (b) b.remove(); }
+function placeBox(d) {
+  const b = document.getElementById("box"); if (!b) return;
+  b.style.left = d.offsetLeft + "px"; b.style.top = d.offsetTop + "px";
+  b.style.width = d.offsetWidth + "px"; b.style.height = d.offsetHeight + "px";
+}
+function makeBox(d) {
+  removeBox();
+  const b = document.createElement("div"); b.id = "box";
+  ["n", "s", "e", "w"].forEach(k => { const e = document.createElement("div");
+      e.className = "edge " + k; e.dataset.kind = "move"; b.appendChild(e); });
+  [[-1, -1, "nw"], [1, -1, "ne"], [-1, 1, "sw"], [1, 1, "se"]].forEach(([hx, hy, c]) => {
+      const h = document.createElement("div"); h.className = "hnd " + c;
+      h.dataset.kind = "size"; h.dataset.hx = hx; h.dataset.hy = hy; b.appendChild(h); });
+  b.addEventListener("mousedown", ev => {
+    const k = ev.target.dataset && ev.target.dataset.kind; if (!k || !cur) return;
+    ev.preventDefault();                       // keep the text cursor where it is
+    startDrag(ev, cur.d, cur.g, k, +ev.target.dataset.hx || 1, +ev.target.dataset.hy || 1, true);
+  });
+  document.getElementById("page").appendChild(b);
+  placeBox(d);
+}
+function startDrag(ev, d, g, kind, hx, hy, editing) {
+  drag = {d: d, g: g, kind: kind, hx: hx, hy: hy, editing: editing, sx: ev.clientX, sy: ev.clientY,
+          x: d.offsetLeft, y: d.offsetTop, w: Math.max(d.offsetWidth, 4), h: Math.max(d.offsetHeight, 4),
+          fs: parseFloat(d.style.fontSize), lh: parseFloat(d.style.lineHeight) || d.offsetHeight,
+          nx: d.offsetLeft, ny: d.offsetTop, s: 1, active: editing};
+  if (editing) beginGhost();
+}
+function beginGhost() {
+  const d = drag.d;
+  d.classList.add("ghost"); d.style.color = drag.g.color; d.style.width = "auto";
+  d.style.minWidth = drag.w + "px"; d.style.zIndex = 6;
+}
+function beginPendingDrag(ev, d, g) {
+  if (busy || ev.button !== 0) return;
+  drag = {d: d, g: g, kind: "move", hx: 1, hy: 1, editing: false, sx: ev.clientX, sy: ev.clientY,
+          x: d.offsetLeft, y: d.offsetTop, w: Math.max(d.offsetWidth, 4), h: Math.max(d.offsetHeight, 4),
+          fs: parseFloat(d.style.fontSize), lh: parseFloat(d.style.lineHeight) || d.offsetHeight,
+          nx: d.offsetLeft, ny: d.offsetTop, s: 1, active: false};
+}
+window.addEventListener("mousemove", ev => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+  if (!drag.active) {
+    if (Math.abs(dx) + Math.abs(dy) < 5) return;
+    drag.active = true; busy = true; suppressClick = true;
+    cur = {d: drag.d, g: drag.g, silence: () => {}};
+    makeBox(drag.d); beginGhost();
+  }
+  const D = drag;
+  if (D.kind === "move") { D.nx = D.x + dx; D.ny = D.y + dy; D.s = 1; }
+  else {
+    const s = Math.max(0.2, Math.min(8, (D.w + D.hx * dx) / D.w));
+    D.s = s; D.nx = D.hx === 1 ? D.x : D.x + D.w - D.w * s; D.ny = D.hy === 1 ? D.y : D.y + D.h - D.h * s;
+  }
+  D.d.style.left = D.nx + "px"; D.d.style.top = D.ny + "px";
+  D.d.style.fontSize = (D.fs * D.s) + "px"; D.d.style.lineHeight = (D.lh * D.s) + "px";
+  D.d.style.minWidth = (D.w * D.s) + "px"; D.d.style.height = (D.h * D.s) + "px";
+  placeBox(D.d);
+});
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const D = drag; drag = null;
+  if (!D.active) return;                       // it was only a click: the click handler edits
+  const text = D.editing ? D.d.innerText.replace(/\n/g, "") : null;
+  if (D.editing && cur) cur.silence();
+  busy = false; removeBox();
+  emit({action: "transform", group: D.g.index, x0: D.nx, y0: D.ny, scale: D.s, text: text});
+  setTimeout(() => { suppressClick = false; }, 50);
+});
 
 function startAdd(ev) {
   busy = true;

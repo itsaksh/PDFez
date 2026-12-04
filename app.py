@@ -260,6 +260,17 @@ if section == "✏️ Edit":
         if ev["action"] == "select":
             S.sel = dict(page=pno, rev=rev, group=ev["group"])
             ok = False
+        elif ev["action"] == "transform":
+            targets = groups[ev["group"]]
+            cur_text = "".join(s_.text for s_ in targets)
+            text = ev["text"] if ev.get("text") is not None else cur_text
+            nx, ny, sc = ev["x0"] / zoom, ev["y0"] / zoom, float(ev["scale"])
+            if text.strip():
+                ok = state.apply(lambda d: text_edit.transform_text(
+                    d, pno, targets, text, nx, ny, sc, family=edit_family),
+                    "Text moved." if abs(sc - 1) < 1e-3 else "Text resized.")
+            else:
+                ok = state.apply(lambda d: text_edit.delete_text(d, pno, targets), "Text deleted.")
         elif ev["action"] == "replace":
             targets, text = groups[ev["group"]], ev["text"]
             if text.strip():

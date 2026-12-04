@@ -1,6 +1,6 @@
 ; Inno Setup script - builds release\PDFez-Setup.exe (a normal Windows installer).
 ; Installs for the current user (no admin needed), adds Start-menu + Desktop shortcuts and an uninstaller.
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #ifndef SourceDir
   #define SourceDir "..\dist\PDFez"
 #endif
