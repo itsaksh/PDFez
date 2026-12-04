@@ -1,7 +1,5 @@
 # PDFez
 
-### 🌐 [Try PDFez online: https://pdfezapp-gaccnizc.manus.space/](https://pdfezapp-gaccnizc.manus.space/)
-
 **A free PDF editor for Windows, like a basic Adobe Acrobat.** Click any text in a PDF and type to change it, add new
 text anywhere, find & replace, rotate / reorder / merge / split pages, and convert PDF ↔ images ↔ Word.
 It works offline and your files never leave your computer. No subscription, no account, no watermark.
@@ -9,8 +7,6 @@ It works offline and your files never leave your computer. No subscription, no a
 ![PDFez editing a PDF](docs/images/02-click-text.png)
 
 > ### ⬇ Download
-> **Use it in your browser:** [pdfezapp-gaccnizc.manus.space](https://pdfezapp-gaccnizc.manus.space/)
->
 > **[PDFez-Setup.exe for Windows](https://github.com/itsaksh/PDFez/releases/latest/download/PDFez-Setup.exe)**
 > &nbsp;·&nbsp; [All releases](https://github.com/itsaksh/PDFez/releases)
 > &nbsp;·&nbsp; [Source code (zip)](https://github.com/itsaksh/PDFez/archive/refs/heads/main.zip)
@@ -133,7 +129,7 @@ To run without building an .exe, double-click `run_pdfez.bat`. To also build the
 [Inno Setup 6](https://jrsoftware.org/isdl.php) and run `powershell -File build_installer.ps1`.
 
 ## Run it as a website
-A hosted copy is live at **https://pdfezapp-gaccnizc.manus.space/**. The same app runs in a browser: `python -m streamlit run app.py`. For public hosting (Docker, HTTPS, password
+The same app runs in a browser: `python -m streamlit run app.py`. For public hosting (Docker, HTTPS, password
 protection) see **[DEPLOY.md](DEPLOY.md)**, which includes a ready-to-paste brief for an AI agent such as Manus.
 
 ## FAQ
