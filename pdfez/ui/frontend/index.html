@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body {margin:0; padding:0; background:transparent; font-family: sans-serif;}
+  #page {position:relative; display:inline-block; box-shadow:0 2px 12px rgba(0,0,0,.25); background:#fff;}
+  #page img {display:block; user-select:none; -webkit-user-drag:none;}
+  .t {position:absolute; box-sizing:border-box; margin:0; padding:0; white-space:pre; overflow:visible;
+      color:transparent; cursor:text; border-radius:2px; outline:none;}
+  .t:hover {background:rgba(40,110,220,.14); box-shadow:0 0 0 1px rgba(40,110,220,.55);}
+  .t.sel {box-shadow:0 0 0 2px rgba(215,55,63,.8); background:rgba(215,55,63,.10);}
+  .t.editing {background:#fff; box-shadow:0 0 0 2px #D7373F; z-index:5; cursor:text;}
+  .new {position:absolute; background:#fff; box-shadow:0 0 0 2px #D7373F; z-index:5; white-space:pre;
+        min-width:40px; outline:none; padding:0; margin:0;}
+  #hint {font-size:12px; color:#666; margin:4px 2px; height:16px;}
+</style>
+</head>
+<body>
+<div id="hint"></div>
+<div id="page"><img id="bg"></div>
+<script>
+const send = (type, data) => window.parent.postMessage(
+    Object.assign({isStreamlitMessage: true, type: "streamlit:" + type}, data), "*");
+let A = null, busy = false;
+
+function emit(payload) {
+  payload.id = Date.now() + "-" + Math.random().toString(36).slice(2);
+  send("setComponentValue", {value: payload, dataType: "json"});
+}
+function frame() { send("setFrameHeight", {height: document.body.scrollHeight + 6}); }
+
+let lastArgs = "";
+function render(args) {
+  const sig = JSON.stringify(args);
+  if (sig === lastArgs) return;      // identical re-send from a rerun: keep the live editor state
+  lastArgs = sig;
+  A = args;
+  const page = document.getElementById("page");
+  const bg = document.getElementById("bg");
+  page.querySelectorAll(".t,.new").forEach(e => e.remove());
+  bg.onload = frame;
+  bg.src = args.image;
+  bg.width = args.width; bg.height = args.height;
+  document.getElementById("hint").textContent = !args.editable
+      ? "Rotate this page back to upright to edit its text."
+      : args.mode === "edit"
+        ? "Click any text and type to change it · Enter = save · Esc = cancel · empty text = delete"
+        : "Click anywhere on the page and type · Enter = place text · Esc = cancel";
+  if (args.editable && args.mode === "edit") {
+    args.groups.forEach(g => {
+      const d = document.createElement("div");
+      d.className = "t";
+      d.style.left = g.x0 + "px"; d.style.top = g.y0 + "px";
+      d.style.width = (g.x1 - g.x0) + "px"; d.style.height = (g.y1 - g.y0) + "px";
+      d.style.fontFamily = g.family; d.style.fontSize = g.size + "px";
+      d.style.lineHeight = (g.y1 - g.y0) + "px";
+      d.style.fontWeight = g.bold ? "700" : "400"; d.style.fontStyle = g.italic ? "italic" : "normal";
+      d.textContent = g.text;
+      d.dataset.orig = g.text;
+      d.addEventListener("click", () => startEdit(d, g));
+      page.appendChild(d);
+    });
+  }
+  if (args.editable && args.mode === "add") {
+    bg.onclick = ev => { if (!busy) startAdd(ev); };
+  } else { bg.onclick = null; }
+  frame();
+}
+
+function startEdit(d, g) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll(".t.sel").forEach(e => e.classList.remove("sel"));
+  d.classList.add("sel");
+  emit({action: "select", group: g.index});
+  d.classList.add("editing");
+  d.style.color = g.color;
+  d.style.width = "auto"; d.style.minWidth = (g.x1 - g.x0) + "px";
+  d.contentEditable = "plaintext-only";
+  d.focus();
+  const sel = window.getSelection(); sel.selectAllChildren(d); sel.collapseToEnd();
+  let done = false;
+  const finish = commit => {
+    if (done) return; done = true; busy = false;
+    const text = d.innerText.replace(/\n/g, "");
+    d.contentEditable = "false"; d.classList.remove("editing");
+    if (commit && (text !== d.dataset.orig || A.forceCommit)) {
+      d.style.background = "#fff"; d.style.color = g.color;   // show the result instantly
+      emit({action: "replace", group: g.index, text: text});
+    } else { d.style.color = "transparent"; d.textContent = d.dataset.orig; }
+  };
+  d.onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  };
+  d.onblur = () => finish(true);
+}
+
+function startAdd(ev) {
+  busy = true;
+  const page = document.getElementById("page");
+  const r = page.getBoundingClientRect();
+  const x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const s = A.style;
+  const d = document.createElement("div");
+  d.className = "new";
+  d.style.left = x + "px"; d.style.top = y + "px";
+  d.style.fontFamily = s.family; d.style.fontSize = s.sizePx + "px";
+  d.style.lineHeight = (s.sizePx * 1.2) + "px";
+  d.style.color = s.color; d.style.fontWeight = s.bold ? "700" : "400";
+  d.style.fontStyle = s.italic ? "italic" : "normal";
+  d.contentEditable = "plaintext-only";
+  page.appendChild(d); d.focus();
+  let done = false;
+  const finish = commit => {
+    if (done) return; done = true; busy = false;
+    const text = d.innerText.replace(/\n+$/, "");
+    if (commit && text.trim()) {
+      d.contentEditable = "false"; d.style.boxShadow = "none";   // keep it visible while saving
+      emit({action: "add", x: x, y: y, text: text});
+    } else { d.remove(); }
+  };
+  d.onkeydown = e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  };
+  d.onblur = () => finish(true);
+}
+
+window.addEventListener("message", e => {
+  if (e.data && e.data.type === "streamlit:render") render(e.data.args);
+});
+send("componentReady", {apiVersion: 1});
+frame();
+</script>
+</body>
+</html>

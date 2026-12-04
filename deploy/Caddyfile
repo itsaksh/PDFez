@@ -1,0 +1,16 @@
+# Automatic HTTPS (Let's Encrypt, free). Replace pdfez.example.com with your domain.
+pdfez.example.com {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+	request_body {
+		max_size 55MB
+	}
+	reverse_proxy pdfez:8501
+}

@@ -1,0 +1,22 @@
+services:
+  pdfez:
+    build: .
+    restart: unless-stopped
+    environment:
+      PDFEZ_PASSWORD: ${PDFEZ_PASSWORD:?set PDFEZ_PASSWORD in a .env file}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    expose: ["8501"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [pdfez]
+volumes:
+  caddy_data:

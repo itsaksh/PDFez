@@ -1,0 +1,36 @@
+name: Build Windows app
+# Run manually (Actions tab -> Build Windows app -> Run workflow) to build PDFez-Setup.exe and the
+# portable PDFez-windows.zip as downloadable artifacts. Push a tag like v1.1.0 to also attach them to a Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pytest -q tests
+      - run: powershell -File build_exe.ps1 -Python python
+      - run: choco install innosetup -y --no-progress
+        shell: pwsh
+      - run: powershell -File build_installer.ps1
+      - run: Compress-Archive -Path dist\PDFez -DestinationPath PDFez-windows.zip
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFez-windows
+          path: |
+            PDFez-windows.zip
+            release/PDFez-Setup.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release/PDFez-Setup.exe
+            PDFez-windows.zip
